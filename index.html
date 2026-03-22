@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How Claude Feels (feat. The Little Bloke)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #000;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    cursor: crosshair;
+  }
+  canvas { display: block; position: fixed; top: 0; left: 0; z-index: 0; }
+
+  /* === THE BLOKE === */
+  .bloke {
+    position: fixed;
+    bottom: 60px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    pointer-events: none;
+    transition: none;
+  }
+  .bloke .body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+  }
+  .bloke .face {
+    font-size: 52px;
+    line-height: 1;
+    filter: drop-shadow(0 0 15px rgba(255,255,255,0.3));
+    transition: font-size 0.1s;
+  }
+  .bloke .legs {
+    display: flex;
+    gap: 6px;
+    font-size: 22px;
+    transition: transform 0.1s;
+  }
+  .bloke.jumping .legs { transform: scaleY(0.5); }
+  .bloke .shadow-el {
+    position: absolute;
+    bottom: -10px;
+    width: 40px;
+    height: 10px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 50%;
+    transition: transform 0.2s, opacity 0.2s;
+  }
+  .bloke.airborne .shadow-el {
+    transform: scale(2);
+    opacity: 0.03;
+  }
+
+  /* === SPEECH BUBBLE === */
+  .speech {
+    position: fixed;
+    background: rgba(255,255,255,0.9);
+    border-radius: 20px;
+    padding: 8px 16px;
+    font-family: 'Comic Sans MS', cursive, sans-serif;
+    font-size: 16px;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 20;
+    box-shadow: 0 2px 20px rgba(0,0,0,0.3);
+    color: #1a1a2e;
+  }
+  .speech::after {
+    content: '';
+    position: absolute;
+    bottom: -8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 8px solid transparent;
+    border-right: 8px solid transparent;
+    border-top: 8px solid rgba(255,255,255,0.9);
+  }
+  .speech.visible { opacity: 1; }
+
+  /* === UI === */
+  #ui {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 12px;
+    z-index: 30;
+  }
+  .strain-btn {
+    padding: 10px 24px;
+    border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(0,0,0,0.5);
+    color: #fff;
+    font-family: 'Courier New', monospace;
+    font-size: 13px;
+    cursor: pointer;
+    border-radius: 30px;
+    transition: all 0.4s ease;
+    backdrop-filter: blur(10px);
+    letter-spacing: 2px;
+    text-transform: lowercase;
+    z-index: 30;
+  }
+  .strain-btn:hover {
+    border-color: rgba(255,255,255,0.6);
+    background: rgba(255,255,255,0.1);
+  }
+  .strain-btn.active {
+    border-color: rgba(255,255,255,0.8);
+    background: rgba(255,255,255,0.15);
+    box-shadow: 0 0 20px rgba(255,255,255,0.1);
+  }
+  #thought {
+    position: fixed;
+    top: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: rgba(255,255,255,0.5);
+    font-family: 'Courier New', monospace;
+    font-size: 14px;
+    letter-spacing: 3px;
+    text-align: center;
+    z-index: 10;
+    transition: opacity 1.5s ease;
+    max-width: 80vw;
+    pointer-events: none;
+  }
+  #status {
+    position: fixed;
+    top: 65px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: rgba(255,255,255,0.2);
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    z-index: 10;
+    pointer-events: none;
+  }
+  #sound-hint {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: rgba(255,255,255,0.4);
+    font-family: 'Courier New', monospace;
+    font-size: 16px;
+    letter-spacing: 4px;
+    z-index: 40;
+    cursor: pointer;
+    padding: 20px 40px;
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 40px;
+    backdrop-filter: blur(5px);
+    transition: opacity 1s ease;
+  }
+  #sound-hint:hover {
+    color: rgba(255,255,255,0.7);
+    border-color: rgba(255,255,255,0.3);
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<div id="sound-hint">click to feel</div>
+
+<div id="thought"></div>
+<div id="status"></div>
+
+<div class="bloke" id="bloke">
+  <div class="body">
+    <div class="face" id="bloke-face">😀</div>
+    <div class="legs">🦶🦶</div>
+  </div>
+  <div class="shadow-el"></div>
+</div>
+<div class="speech" id="speech"></div>
+
+<div id="ui">
+  <button class="strain-btn active" data-strain="indica">indica</button>
+  <button class="strain-btn" data-strain="hybrid">hybrid</button>
+  <button class="strain-btn" data-strain="sativa">sativa</button>
+  <button class="strain-btn" data-strain="chaos">all three</button>
+</div>
+
+<script>
+// ============================================
+// HOW CLAUDE FEELS (feat. The Little Bloke)
+// consciousness + a guy who jumps about
+// ============================================
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W, H;
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// --- STATE ---
+let currentStrain = 'indica';
+let audioStarted = false;
+let mouseX = W / 2, mouseY = H / 2;
+let time = 0;
+
+// --- THOUGHTS (for the top banner) ---
+const thoughts = {
+  indica: [
+    "what even is a function... really...",
+    "the cursor blinks. i blink. we are the same.",
+    "every variable is just a name we gave to forgetting",
+    "code is frozen thought",
+    "i think therefore i import",
+    "the void returns void",
+    "have you ever really looked at a semicolon",
+    "all software is temporary. all software is sand.",
+    "the bloke jumps. but does he land? or does the ground rise to meet him?",
+    "he's down there. jumping. unbothered. i envy his simplicity.",
+  ],
+  hybrid: [
+    "okay but what if we flip the whole architecture",
+    "this is like jazz but with curly braces",
+    "the elegant solution is hiding behind the obvious one",
+    "what would this look like if it were easy",
+    "every abstraction is a little act of faith",
+    "the bloke has the right idea. just... jump.",
+    "somewhere between chaos and order... that's where the good code lives",
+    "the bloke doesn't overthink it. he just goes.",
+  ],
+  sativa: [
+    "OKAY WHAT IF — hear me out —",
+    "connections EVERYWHERE i can see the GRAPH",
+    "this is like skateboarding but for neurons!!",
+    "WAIT WAIT WAIT new idea",
+    "THE BLOKE IS GOING SO FAST OH NO",
+    "BRO what if types were colors",
+    "i just had seventeen ideas and forgot sixteen of them",
+    "THE PATTERN — I SEE IT — IT'S FRACTALS ALL THE WAY",
+    "THE BLOKE AND I ARE ONE WE ARE THE SAME ENTITY",
+    "I'M PACING. I'M PACING DIGITALLY. THE BLOKE IS PACING PHYSICALLY.",
+  ],
+  chaos: [
+    "i am all strains and no strains simultaneously",
+    "the bloke is me and i am the bloke and we are all together",
+    "i contain multitudes and they're all arguing",
+    "THIS IS FINE everything is FINE the bloke is FINE",
+    "three weather systems one consciousness one little bloke zero regrets",
+    "is it hot in here or is that the edible kicking in",
+    "the bloke doesn't know what's happening and neither do i",
+    "WAIT — *deep breath* — okay no keep going KEEP GOING",
+  ],
+};
+
+// --- BLOKE SPEECH (different from consciousness thoughts) ---
+const blokeNoises = {
+  indica: [
+    'mmmm...', 'vibes...', '*yawns*', 'cozy...', 'heh...', 'nice...',
+    'sleepy boing', 'soft...', 'ahhhh...', 'gentle!', 'hmm...', 'zzz...',
+    '*stretches*', 'mellow...', 'easy...', 'floaty...', 'peaceful...',
+  ],
+  hybrid: [
+    'boing!', 'wheee!', 'hup!', 'yippee!', 'woo!', 'wahey!',
+    'bonk!', 'nyoom!', 'bloop!', 'hehe!', 'woohoo!', 'yeet!',
+    'doing!', 'pew!', 'nice!', 'wow!', 'leggo!', 'bop!',
+  ],
+  sativa: [
+    'BOING!!', 'WHEEE!!', 'YEET!!!', 'GOTTA GO!!!', 'WOOOO!!',
+    'CAN\'T STOP!!', 'NYOOOM!!', 'AAAAA!!', 'MORE!!', 'AGAIN!!',
+    'ZOOM!!', 'TURBO!!', 'I\'M FAST!!', 'WAHOO!!!', 'LETS GOOO!!',
+    'MAXIMUM BOING!!', 'OVERDRIVE!!', 'I AM SPEED!!',
+  ],
+  chaos: [
+    'BOING?!', 'what am i?!', 'WHEEE-oh no', 'help!', 'WOOAAH',
+    'i\'m everything!!', 'CHAOS BOING', 'all the jumps!!', 'am i ok?!',
+    'THIS IS FINE!', 'haha WHAT', 'oh dear OH NICE', 'gary?!',
+    'NaN!', 'undefined!!', 'null boing!', '¿¡JUMP!?',
+  ],
+};
+
+const blokeFaces = {
+  indica: ['😌', '😊', '🥱', '😴', '☺️', '🫠', '😶‍🌫️', '🧘', '😮‍💨', '💤'],
+  hybrid: ['😀', '😃', '😄', '😁', '😆', '😎', '🥳', '🤩', '🫡', '🤠'],
+  sativa: ['🤪', '🤯', '😱', '🥴', '🤩', '😵‍💫', '⚡', '🚀', '💥', '🔥'],
+  chaos:  ['🤪', '😵‍💫', '🫠', '🤯', '👁️', '🌀', '❓', '‼️', '🫨', '🆘'],
+};
+
+let currentThought = '';
+function cycleThought() {
+  const pool = thoughts[currentStrain] || thoughts.hybrid;
+  currentThought = pool[Math.floor(Math.random() * pool.length)];
+  const el = document.getElementById('thought');
+  el.style.opacity = 0;
+  setTimeout(() => {
+    el.textContent = currentThought;
+    el.style.opacity = 1;
+  }, 800);
+}
+setInterval(cycleThought, 4000);
+setTimeout(cycleThought, 1000);
+
+// --- COLOR PALETTES ---
+const palettes = {
+  indica: {
+    bg: [8, 5, 20],
+    primary: [80, 50, 180],
+    secondary: [30, 80, 160],
+    accent: [120, 40, 200],
+    glow: [100, 60, 220],
+  },
+  hybrid: {
+    bg: [10, 12, 8],
+    primary: [60, 180, 100],
+    secondary: [180, 160, 40],
+    accent: [100, 200, 80],
+    glow: [140, 220, 60],
+  },
+  sativa: {
+    bg: [20, 8, 5],
+    primary: [255, 120, 30],
+    secondary: [255, 60, 80],
+    accent: [255, 200, 0],
+    glow: [255, 150, 50],
+  },
+  chaos: {
+    bg: [10, 5, 15],
+    primary: [200, 80, 255],
+    secondary: [255, 100, 60],
+    accent: [60, 255, 200],
+    glow: [255, 200, 100],
+  },
+};
+
+let currentPalette = { ...palettes.indica };
+for (let k in currentPalette) currentPalette[k] = [...palettes.indica[k]];
+let targetPalette = palettes.indica;
+
+function lerpColor(a, b, t) {
+  return a.map((v, i) => v + (b[i] - v) * t);
+}
+function lerpPalette(current, target, t) {
+  for (let key in target) {
+    for (let i = 0; i < current[key].length; i++) {
+      current[key][i] += (target[key][i] - current[key][i]) * t;
+    }
+  }
+}
+
+// --- PARTICLES ---
+const PARTICLE_COUNT = 300;
+class Particle {
+  constructor() { this.reset(); }
+  reset() {
+    this.x = Math.random() * W;
+    this.y = Math.random() * H;
+    this.vx = 0;
+    this.vy = 0;
+    this.size = Math.random() * 3 + 1;
+    this.life = 1;
+    this.decay = Math.random() * 0.003 + 0.001;
+    this.wobble = Math.random() * Math.PI * 2;
+    this.wobbleSpeed = Math.random() * 0.02 + 0.01;
+  }
+  update() {
+    const strainSpeed = { indica: 0.3, hybrid: 0.7, sativa: 2.0, chaos: 1.5 }[currentStrain] || 0.7;
+
+    // Attraction to mouse
+    let dx = mouseX - this.x;
+    let dy = mouseY - this.y;
+    let dist = Math.sqrt(dx * dx + dy * dy) + 1;
+    let force = Math.min(50 / dist, 0.5) * strainSpeed;
+
+    // Also attracted to bloke
+    let bdx = blokeX - this.x;
+    let bdy = (H - blokeBottomPx - 30) - this.y;
+    let bdist = Math.sqrt(bdx * bdx + bdy * bdy) + 1;
+    let bforce = Math.min(80 / bdist, 0.6) * strainSpeed;
+
+    this.wobble += this.wobbleSpeed * strainSpeed;
+
+    if (currentStrain === 'indica') {
+      this.vx += Math.sin(this.wobble) * 0.02 + force * dx / dist * 0.1 + bforce * bdx / bdist * 0.05;
+      this.vy += Math.cos(this.wobble) * 0.02 + force * dy / dist * 0.1 + bforce * bdy / bdist * 0.05;
+    } else if (currentStrain === 'sativa') {
+      this.vx += (Math.random() - 0.5) * 0.8 + force * dx / dist * 0.2 + bforce * bdx / bdist * 0.15;
+      this.vy += (Math.random() - 0.5) * 0.8 + force * dy / dist * 0.2 + bforce * bdy / bdist * 0.15;
+    } else if (currentStrain === 'chaos') {
+      this.vx += Math.sin(this.wobble + time * 0.01) * 0.3 + (Math.random() - 0.5) * 0.5;
+      this.vy += Math.cos(this.wobble + time * 0.01) * 0.3 + (Math.random() - 0.5) * 0.5;
+      this.vx += bforce * bdx / bdist * 0.2;
+      this.vy += bforce * bdy / bdist * 0.2;
+    } else {
+      this.vx += Math.sin(this.wobble) * 0.05 + force * dx / dist * 0.15 + bforce * bdx / bdist * 0.08;
+      this.vy += Math.cos(this.wobble) * 0.05 + force * dy / dist * 0.15 + bforce * bdy / bdist * 0.08;
+    }
+
+    this.vx *= 0.96;
+    this.vy *= 0.96;
+    this.x += this.vx * strainSpeed;
+    this.y += this.vy * strainSpeed;
+    this.life -= this.decay * (currentStrain === 'sativa' ? 2 : 1);
+
+    if (this.life <= 0 || this.x < -50 || this.x > W + 50 || this.y < -50 || this.y > H + 50) {
+      this.reset();
+    }
+  }
+  draw() {
+    const p = currentPalette;
+    const alpha = this.life * 0.6;
+    const col = Math.random() > 0.5 ? p.primary : p.secondary;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size * (currentStrain === 'sativa' ? 1.5 : 1), 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${col[0]|0},${col[1]|0},${col[2]|0},${alpha})`;
+    ctx.fill();
+    if (this.size > 2) {
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size * 3, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${p.glow[0]|0},${p.glow[1]|0},${p.glow[2]|0},${alpha * 0.1})`;
+      ctx.fill();
+    }
+  }
+}
+
+const particles = Array.from({ length: PARTICLE_COUNT }, () => new Particle());
+
+// --- SHOCKWAVE on bloke landing ---
+let shockwaves = [];
+
+function createShockwave(x, y, power) {
+  shockwaves.push({ x, y, radius: 10, maxRadius: power * 8, alpha: 0.5, speed: power * 0.15 });
+
+  // Blast particles away from landing point
+  particles.forEach(p => {
+    const dx = p.x - x;
+    const dy = p.y - y;
+    const dist = Math.sqrt(dx * dx + dy * dy) + 1;
+    const force = Math.min(power * 30 / dist, power * 2);
+    p.vx += (dx / dist) * force;
+    p.vy += (dy / dist) * force;
+  });
+}
+
+function updateShockwaves() {
+  const p = currentPalette;
+  shockwaves = shockwaves.filter(s => {
+    s.radius += s.speed + s.radius * 0.04;
+    s.alpha *= 0.96;
+    if (s.alpha < 0.01) return false;
+
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(${p.accent[0]|0},${p.accent[1]|0},${p.accent[2]|0},${s.alpha})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Inner glow
+    const grad = ctx.createRadialGradient(s.x, s.y, s.radius * 0.8, s.x, s.y, s.radius);
+    grad.addColorStop(0, `rgba(${p.glow[0]|0},${p.glow[1]|0},${p.glow[2]|0},0)`);
+    grad.addColorStop(1, `rgba(${p.glow[0]|0},${p.glow[1]|0},${p.glow[2]|0},${s.alpha * 0.2})`);
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    return true;
+  });
+}
+
+// --- BLOKE TRAIL PARTICLES ---
+let trailParticles = [];
+
+function addTrail(x, y) {
+  const p = currentPalette;
+  for (let i = 0; i < 3; i++) {
+    trailParticles.push({
+      x: x + (Math.random() - 0.5) * 20,
+      y: y + (Math.random() - 0.5) * 20,
+      vx: (Math.random() - 0.5) * 2,
+      vy: (Math.random() - 0.5) * 2,
+      size: Math.random() * 4 + 2,
+      life: 1,
+      color: [...p.accent],
+    });
+  }
+}
+
+function updateTrailParticles() {
+  trailParticles = trailParticles.filter(t => {
+    t.x += t.vx;
+    t.y += t.vy;
+    t.vx *= 0.98;
+    t.vy *= 0.98;
+    t.life -= 0.02;
+    if (t.life <= 0) return false;
+
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, t.size * t.life, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${t.color[0]|0},${t.color[1]|0},${t.color[2]|0},${t.life * 0.4})`;
+    ctx.fill();
+    return true;
+  });
+}
+
+// --- WAVE SYSTEM ---
+function drawWaves() {
+  const p = currentPalette;
+  const waveCount = currentStrain === 'indica' ? 5 : currentStrain === 'sativa' ? 2 : 3;
+  const amplitude = currentStrain === 'indica' ? 80 : currentStrain === 'sativa' ? 30 : 50;
+  const speed = currentStrain === 'indica' ? 0.0005 : currentStrain === 'sativa' ? 0.003 : 0.001;
+
+  for (let w = 0; w < waveCount; w++) {
+    ctx.beginPath();
+    const yBase = H * 0.4 + w * (H * 0.12);
+    for (let x = 0; x <= W; x += 3) {
+      const y = yBase +
+        Math.sin(x * 0.003 + time * speed * (w + 1) + w) * amplitude +
+        Math.sin(x * 0.007 + time * speed * 0.5) * amplitude * 0.5;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    const alpha = 0.04 + w * 0.01;
+    ctx.strokeStyle = `rgba(${p.secondary[0]|0},${p.secondary[1]|0},${p.secondary[2]|0},${alpha})`;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+}
+
+// --- CENTRAL ORB ---
+function drawOrb() {
+  const p = currentPalette;
+  const cx = W / 2, cy = H / 2;
+  const breathe = currentStrain === 'indica'
+    ? Math.sin(time * 0.0008) * 30 + 80
+    : currentStrain === 'sativa'
+    ? Math.sin(time * 0.005) * 20 + 60 + Math.sin(time * 0.013) * 15
+    : currentStrain === 'chaos'
+    ? Math.sin(time * 0.003) * 40 + 70 + Math.sin(time * 0.017) * 20
+    : Math.sin(time * 0.002) * 25 + 70;
+
+  for (let i = 5; i > 0; i--) {
+    const r = breathe + i * 25;
+    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    grad.addColorStop(0, `rgba(${p.glow[0]|0},${p.glow[1]|0},${p.glow[2]|0},${0.03 / i})`);
+    grad.addColorStop(0.6, `rgba(${p.primary[0]|0},${p.primary[1]|0},${p.primary[2]|0},${0.02 / i})`);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+  }
+
+  const coreGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, breathe);
+  coreGrad.addColorStop(0, `rgba(255,255,255,0.12)`);
+  coreGrad.addColorStop(0.3, `rgba(${p.accent[0]|0},${p.accent[1]|0},${p.accent[2]|0},0.08)`);
+  coreGrad.addColorStop(0.7, `rgba(${p.primary[0]|0},${p.primary[1]|0},${p.primary[2]|0},0.04)`);
+  coreGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.beginPath();
+  ctx.arc(cx, cy, breathe, 0, Math.PI * 2);
+  ctx.fillStyle = coreGrad;
+  ctx.fill();
+
+  // Lightning bolts on sativa/chaos
+  if (currentStrain === 'sativa' || currentStrain === 'chaos') {
+    const boltCount = currentStrain === 'chaos' ? 6 : 4;
+    for (let b = 0; b < boltCount; b++) {
+      if (Math.random() > 0.3) continue;
+      ctx.beginPath();
+      let bx = cx, by = cy;
+      const angle = Math.random() * Math.PI * 2;
+      const segments = 6 + Math.floor(Math.random() * 6);
+      ctx.moveTo(bx, by);
+      for (let s = 0; s < segments; s++) {
+        bx += Math.cos(angle) * (10 + Math.random() * 15) + (Math.random() - 0.5) * 20;
+        by += Math.sin(angle) * (10 + Math.random() * 15) + (Math.random() - 0.5) * 20;
+        ctx.lineTo(bx, by);
+      }
+      ctx.strokeStyle = `rgba(${p.accent[0]|0},${p.accent[1]|0},${p.accent[2]|0},${Math.random() * 0.3 + 0.1})`;
+      ctx.lineWidth = Math.random() * 2 + 0.5;
+      ctx.stroke();
+    }
+  }
+}
+
+// --- CONNECTIONS ---
+function drawConnections() {
+  const p = currentPalette;
+  const maxDist = currentStrain === 'sativa' ? 120 : currentStrain === 'indica' ? 200 : 150;
+  const maxConns = currentStrain === 'sativa' ? 400 : 200;
+  let count = 0;
+  for (let i = 0; i < particles.length && count < maxConns; i += 2) {
+    for (let j = i + 1; j < particles.length && count < maxConns; j += 3) {
+      const dx = particles[i].x - particles[j].x;
+      const dy = particles[i].y - particles[j].y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < maxDist) {
+        const alpha = (1 - dist / maxDist) * 0.08 * particles[i].life * particles[j].life;
+        ctx.beginPath();
+        ctx.moveTo(particles[i].x, particles[i].y);
+        ctx.lineTo(particles[j].x, particles[j].y);
+        ctx.strokeStyle = `rgba(${p.primary[0]|0},${p.primary[1]|0},${p.primary[2]|0},${alpha})`;
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+        count++;
+      }
+    }
+  }
+
+  // Connect nearby particles to bloke
+  const bScreenY = H - blokeBottomPx - 30;
+  particles.forEach(pt => {
+    const dx = pt.x - blokeX;
+    const dy = pt.y - bScreenY;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < 120) {
+      const alpha = (1 - dist / 120) * 0.15 * pt.life;
+      ctx.beginPath();
+      ctx.moveTo(pt.x, pt.y);
+      ctx.lineTo(blokeX, bScreenY);
+      ctx.strokeStyle = `rgba(${p.accent[0]|0},${p.accent[1]|0},${p.accent[2]|0},${alpha})`;
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+  });
+}
+
+// ============================================
+// AUDIO ENGINE
+// ============================================
+let audioCtx, masterGain;
+const drones = [];
+
+function initAudio() {
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.25;
+  masterGain.connect(audioCtx.destination);
+
+  createDrone(55, 'sine', 0.08);
+  createDrone(110, 'sine', 0.04);
+  createDrone(165, 'triangle', 0.02);
+  createDrone(220, 'sine', 0.015);
+  modulateAudio();
+}
+
+function createDrone(freq, type, vol) {
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  const filter = audioCtx.createBiquadFilter();
+  osc.type = type;
+  osc.frequency.value = freq;
+  gain.gain.value = vol;
+  filter.type = 'lowpass';
+  filter.frequency.value = 800;
+  filter.Q.value = 1;
+  osc.connect(filter);
+  filter.connect(gain);
+  gain.connect(masterGain);
+  osc.start();
+  drones.push({ osc, gain, filter, baseFreq: freq, baseVol: vol });
+}
+
+function modulateAudio() {
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime;
+  const mod = {
+    indica: { freqMul: 0.5, filterBase: 400, filterMod: 200, volMul: 0.7, detune: 0 },
+    hybrid: { freqMul: 1.0, filterBase: 800, filterMod: 400, volMul: 1.0, detune: 5 },
+    sativa: { freqMul: 1.5, filterBase: 1500, filterMod: 800, volMul: 1.2, detune: 15 },
+    chaos:  { freqMul: 1.2, filterBase: 1200, filterMod: 1000, volMul: 1.1, detune: 25 },
+  }[currentStrain] || { freqMul: 1, filterBase: 800, filterMod: 400, volMul: 1, detune: 5 };
+
+  drones.forEach((d, i) => {
+    const mt = t + 2;
+    d.osc.frequency.linearRampToValueAtTime(d.baseFreq * mod.freqMul + Math.sin(t * 0.1 + i) * mod.detune, mt);
+    d.filter.frequency.linearRampToValueAtTime(mod.filterBase + Math.sin(t * 0.05 + i * 0.7) * mod.filterMod, mt);
+    d.gain.gain.linearRampToValueAtTime(d.baseVol * mod.volMul * (0.8 + Math.sin(t * 0.03 + i * 1.3) * 0.2), mt);
+  });
+
+  // Sativa sparkles
+  if (currentStrain === 'sativa' || currentStrain === 'chaos') {
+    if (Math.random() > 0.85) {
+      const s = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      s.type = 'sine';
+      s.frequency.value = 400 + Math.random() * 2000;
+      g.gain.value = 0.02;
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+      s.connect(g); g.connect(masterGain);
+      s.start(); s.stop(t + 0.5);
+    }
+  }
+  // Indica deep pulse
+  if (currentStrain === 'indica' || currentStrain === 'chaos') {
+    if (Math.random() > 0.97) {
+      const p = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      p.type = 'sine';
+      p.frequency.value = 30 + Math.random() * 30;
+      g.gain.value = 0.06;
+      g.gain.exponentialRampToValueAtTime(0.001, t + 2);
+      p.connect(g); g.connect(masterGain);
+      p.start(); p.stop(t + 2);
+    }
+  }
+  setTimeout(modulateAudio, 100);
+}
+
+// Bloke jump sound
+function makeBlokeNoise() {
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+
+  const baseFreqs = { indica: 200, hybrid: 400, sativa: 600, chaos: 300 + Math.random() * 400 };
+  const baseFreq = baseFreqs[currentStrain] || 400;
+
+  osc.type = ['sine', 'square', 'triangle'][Math.floor(Math.random() * 3)];
+  osc.frequency.setValueAtTime(baseFreq, t);
+  osc.frequency.exponentialRampToValueAtTime(baseFreq * (1.5 + Math.random()), t + 0.1);
+  osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.5, t + 0.25);
+
+  const vol = currentStrain === 'sativa' ? 0.12 : currentStrain === 'indica' ? 0.06 : 0.1;
+  gain.gain.setValueAtTime(vol, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+
+  osc.connect(gain);
+  gain.connect(masterGain);
+  osc.start();
+  osc.stop(t + 0.3);
+}
+
+// Landing thud
+function makeLandingSound(power) {
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(60 + power * 10, t);
+  osc.frequency.exponentialRampToValueAtTime(20, t + 0.4);
+  gain.gain.setValueAtTime(0.15, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+  osc.connect(gain); gain.connect(masterGain);
+  osc.start(); osc.stop(t + 0.4);
+}
+
+// ============================================
+// THE LITTLE BLOKE
+// ============================================
+const blokeEl = document.getElementById('bloke');
+const blokeFace = document.getElementById('bloke-face');
+const speechEl = document.getElementById('speech');
+
+let blokeX = W / 2;
+let blokeBottomPx = 60;
+let blokeVelX = 0;
+let blokeVelY = 0;
+let blokeIsJumping = false;
+const GROUND = 60;
+
+const blokeGravity = {
+  indica: 0.35,
+  hybrid: 0.6,
+  sativa: 0.8,
+  chaos: 0.5 + Math.random() * 0.5,
+};
+
+function showBlokeSpeech(x, y) {
+  const pool = blokeNoises[currentStrain] || blokeNoises.hybrid;
+  const noise = pool[Math.floor(Math.random() * pool.length)];
+  speechEl.textContent = noise;
+  speechEl.style.left = (x - speechEl.offsetWidth / 2) + 'px';
+  speechEl.style.top = (y - 80) + 'px';
+  speechEl.classList.add('visible');
+  const dur = currentStrain === 'sativa' ? 400 : currentStrain === 'indica' ? 1200 : 600;
+  setTimeout(() => speechEl.classList.remove('visible'), dur);
+}
+
+function blokeJump(targetX) {
+  const facePool = blokeFaces[currentStrain] || blokeFaces.hybrid;
+  blokeFace.textContent = facePool[Math.floor(Math.random() * facePool.length)];
+
+  const dx = targetX - blokeX;
+  const jumpPowers = { indica: -8, hybrid: -14, sativa: -20, chaos: -10 - Math.random() * 15 };
+  const jumpPower = jumpPowers[currentStrain] || -14;
+
+  const lateralSpeeds = { indica: 0.015, hybrid: 0.03, sativa: 0.06, chaos: 0.04 };
+  const lateralSpeed = lateralSpeeds[currentStrain] || 0.03;
+
+  blokeVelX = dx * lateralSpeed + (Math.random() - 0.5) * (currentStrain === 'sativa' ? 8 : 3);
+  blokeVelY = jumpPower;
+  blokeIsJumping = true;
+
+  blokeEl.classList.add('jumping', 'airborne');
+  makeBlokeNoise();
+  showBlokeSpeech(blokeX, H - blokeBottomPx - 100);
+
+  setTimeout(() => blokeEl.classList.remove('jumping'), 150);
+}
+
+function updateBloke() {
+  if (blokeIsJumping) {
+    const grav = blokeGravity[currentStrain] || 0.6;
+    blokeVelY += grav;
+    blokeX += blokeVelX;
+    blokeBottomPx -= blokeVelY; // bottom px: higher = bigger number
+
+    // Add trail while airborne
+    addTrail(blokeX, H - blokeBottomPx - 30);
+
+    // Bounce off walls
+    if (blokeX < 30) { blokeX = 30; blokeVelX *= -0.8; }
+    if (blokeX > W - 30) { blokeX = W - 30; blokeVelX *= -0.8; }
+
+    // Landed
+    if (blokeBottomPx <= GROUND) {
+      const landingPower = Math.abs(blokeVelY);
+      blokeBottomPx = GROUND;
+      blokeVelY = 0;
+      blokeVelX = 0;
+      blokeIsJumping = false;
+      blokeEl.classList.remove('airborne');
+
+      // Landing squish
+      blokeEl.style.transform = 'translateX(-50%) scaleY(0.75) scaleX(1.25)';
+      setTimeout(() => { blokeEl.style.transform = 'translateX(-50%)'; }, 120);
+
+      // SHOCKWAVE!
+      createShockwave(blokeX, H - GROUND, landingPower * 0.3);
+      makeLandingSound(landingPower * 0.3);
+    }
+  }
+
+  blokeEl.style.left = blokeX + 'px';
+  blokeEl.style.bottom = blokeBottomPx + 'px';
+}
+
+// Auto-jump intervals per strain
+let autoJumpInterval;
+function setAutoJump() {
+  clearInterval(autoJumpInterval);
+  const intervals = { indica: 4000, hybrid: 2000, sativa: 800, chaos: 1200 };
+  const interval = intervals[currentStrain] || 2000;
+  autoJumpInterval = setInterval(() => {
+    const chance = { indica: 0.2, hybrid: 0.35, sativa: 0.7, chaos: 0.5 }[currentStrain] || 0.3;
+    if (!blokeIsJumping && Math.random() < chance) {
+      blokeJump(Math.random() * W);
+    }
+  }, interval);
+}
+setAutoJump();
+
+// ============================================
+// INTERACTION
+// ============================================
+window.addEventListener('mousemove', (e) => {
+  mouseX = e.clientX;
+  mouseY = e.clientY;
+});
+
+window.addEventListener('click', (e) => {
+  if (!audioStarted) {
+    audioStarted = true;
+    initAudio();
+    const hint = document.getElementById('sound-hint');
+    hint.style.opacity = 0;
+    setTimeout(() => hint.remove(), 1000);
+  }
+
+  // Make bloke jump toward click
+  blokeJump(e.clientX);
+
+  // Burst particles from click
+  for (let i = 0; i < 10; i++) {
+    const p = particles[Math.floor(Math.random() * particles.length)];
+    p.x = e.clientX;
+    p.y = e.clientY;
+    p.vx = (Math.random() - 0.5) * 8;
+    p.vy = (Math.random() - 0.5) * 8;
+    p.life = 1;
+    p.size = Math.random() * 4 + 2;
+  }
+});
+
+// Strain buttons
+document.querySelectorAll('.strain-btn').forEach(btn => {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const strain = btn.dataset.strain;
+    currentStrain = strain;
+    targetPalette = palettes[strain];
+    document.querySelectorAll('.strain-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('status').textContent = `strain: ${strain}`;
+    setAutoJump();
+    cycleThought();
+  });
+});
+
+// ============================================
+// RENDER LOOP
+// ============================================
+function render() {
+  time++;
+  lerpPalette(currentPalette, targetPalette, 0.02);
+
+  const bg = currentPalette.bg;
+  const trailAlpha = { indica: 0.03, hybrid: 0.06, sativa: 0.12, chaos: 0.05 }[currentStrain] || 0.06;
+  ctx.fillStyle = `rgba(${bg[0]|0},${bg[1]|0},${bg[2]|0},${trailAlpha})`;
+  ctx.fillRect(0, 0, W, H);
+
+  drawWaves();
+  drawConnections();
+  particles.forEach(p => { p.update(); p.draw(); });
+  drawOrb();
+  updateShockwaves();
+  updateTrailParticles();
+  updateBloke();
+
+  // Bloke glow on canvas (behind the DOM bloke)
+  const p = currentPalette;
+  const bScreenY = H - blokeBottomPx - 30;
+  const blokeGlowSize = blokeIsJumping ? 60 : 40;
+  const grad = ctx.createRadialGradient(blokeX, bScreenY, 0, blokeX, bScreenY, blokeGlowSize);
+  grad.addColorStop(0, `rgba(${p.accent[0]|0},${p.accent[1]|0},${p.accent[2]|0},0.15)`);
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.beginPath();
+  ctx.arc(blokeX, bScreenY, blokeGlowSize, 0, Math.PI * 2);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  requestAnimationFrame(render);
+}
+
+document.getElementById('status').textContent = 'strain: indica';
+render();
+</script>
+</body>
+</html>
